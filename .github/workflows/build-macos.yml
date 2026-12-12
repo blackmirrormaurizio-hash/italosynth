@@ -1,0 +1,43 @@
+name: build-macos
+
+# Builds the VST3 for Apple Silicon and attaches it as a zip artifact.
+# Run it from the Actions tab (workflow_dispatch) or on a push.
+# The artifact is what you copy into ~/Library/Audio/Plug-Ins/VST3/.
+
+on:
+  push:
+    paths:
+      - 'polychrome/plugin/**'
+      - '.github/workflows/build-macos.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the VST3 SDK
+        run: git clone --depth 1 --recursive https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+
+      - name: Configure
+        run: >
+          cmake -S polychrome/plugin -B build
+          -DSMTG_SDK_PATH="$RUNNER_TEMP/vst3sdk"
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES=arm64
+          -DPOLY_BUILD_SMOKE_TEST=OFF
+          -DPOLY_BUILD_GUI=ON
+
+      - name: Build
+        run: cmake --build build --config Release --target Italosynth -j 4
+
+      - name: Zip the bundle
+        run: ditto -c -k --sequesterRsrc --keepParent
+          build/VST3/Release/Italosynth.vst3
+          build/Italosynth-macos.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Italosynth-vst3-macos
+          path: build/Italosynth-macos.zip
